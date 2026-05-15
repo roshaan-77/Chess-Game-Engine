@@ -1,0 +1,44 @@
+# Compiled executables
+*.exe
+*.out
+*.app
+
+# Object files
+*.o
+*.obj
+
+# Debug files
+*.log
+
+# Visual Studio files
+.vs/
+*.vcxproj.user
+*.suo
+
+# VS Code settings
+.vscode/
+
+# CodeBlocks
+bin/
+obj/
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# Temporary files
+*.tmp
+*.temp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build folders
+build/
+dist/
+
+# Backup files
+*.bak   
