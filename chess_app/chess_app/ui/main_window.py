@@ -107,13 +107,10 @@ class MainWindow(QMainWindow):
         side_layout.addWidget(self.turn_detail)
 
         clock_card = PanelCard("Player Clocks")
-        self.white_clock = QLabel()
-        self.black_clock = QLabel()
-        for clock in (self.white_clock, self.black_clock):
-            clock.setMinimumHeight(58)
-            clock.setAlignment(Qt.AlignmentFlag.AlignVCenter)
-        clock_card.layout.addWidget(self.white_clock)
-        clock_card.layout.addWidget(self.black_clock)
+        self.white_clock_row, self.white_clock_name, self.white_clock_value = self._clock_row("White")
+        self.black_clock_row, self.black_clock_name, self.black_clock_value = self._clock_row("Black")
+        clock_card.layout.addWidget(self.white_clock_row)
+        clock_card.layout.addWidget(self.black_clock_row)
         side_layout.addWidget(clock_card)
 
         history_card = PanelCard("Move History")
@@ -144,6 +141,24 @@ class MainWindow(QMainWindow):
         sidebar_scroll.setWidget(sidebar)
         layout.addWidget(sidebar_scroll)
         return root
+
+    def _clock_row(self, player: str) -> tuple[QWidget, QLabel, QLabel]:
+        row = QWidget()
+        row.setObjectName("ClockInactive")
+        row.setMinimumHeight(66)
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(18, 8, 18, 8)
+        row_layout.setSpacing(12)
+        name = QLabel(player)
+        name.setObjectName("ClockName")
+        value = QLabel("10:00")
+        value.setObjectName("ClockValue")
+        value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        value.setMinimumWidth(118)
+        row_layout.addWidget(name)
+        row_layout.addStretch(1)
+        row_layout.addWidget(value)
+        return row, name, value
 
     def _new_game(self) -> None:
         self.controller.new_game()
@@ -213,14 +228,20 @@ class MainWindow(QMainWindow):
 
     def _refresh_clocks(self) -> None:
         active = self.clock.active_player
-        self.white_clock.setText(f"White        {self.clock.formatted('White')}")
-        self.black_clock.setText(f"Black        {self.clock.formatted('Black')}")
-        self.white_clock.setObjectName("ClockActive" if active == "White" else "ClockInactive")
-        self.black_clock.setObjectName("ClockActive" if active == "Black" else "ClockInactive")
-        self.white_clock.style().unpolish(self.white_clock)
-        self.white_clock.style().polish(self.white_clock)
-        self.black_clock.style().unpolish(self.black_clock)
-        self.black_clock.style().polish(self.black_clock)
+        self.white_clock_value.setText(self.clock.formatted("White"))
+        self.black_clock_value.setText(self.clock.formatted("Black"))
+        self.white_clock_row.setObjectName("ClockActive" if active == "White" else "ClockInactive")
+        self.black_clock_row.setObjectName("ClockActive" if active == "Black" else "ClockInactive")
+        for widget in (
+            self.white_clock_row,
+            self.black_clock_row,
+            self.white_clock_name,
+            self.black_clock_name,
+            self.white_clock_value,
+            self.black_clock_value,
+        ):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
 
     def _pause(self) -> None:
         self.clock.pause()

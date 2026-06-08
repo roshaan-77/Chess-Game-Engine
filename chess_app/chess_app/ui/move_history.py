@@ -22,7 +22,7 @@ class MoveHistoryWidget(QTableWidget):
         self.horizontalHeader().setMinimumHeight(38)
         self.horizontalHeader().resizeSection(0, 54)
         self.horizontalHeader().resizeSection(1, 120)
-        self.setMinimumHeight(260)
+        self.setMinimumHeight(210)
         self.setStyleSheet("QTableWidget { font-size: 16px; }")
 
     def set_moves(self, san_history: list[str]) -> None:
@@ -36,7 +36,7 @@ class MoveHistoryWidget(QTableWidget):
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             item.setForeground(QColor(theme.COLORS["text_muted"]))
             self.setItem(0, 0, item)
-            self.setRowHeight(0, 42)
+            self.setRowHeight(0, 46)
             return
         for row in range(rows):
             white = san_history[row * 2] if row * 2 < len(san_history) else ""

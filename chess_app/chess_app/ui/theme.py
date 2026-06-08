@@ -88,23 +88,30 @@ def app_stylesheet() -> str:
         font-size: 34px;
         font-weight: 800;
     }}
-    QLabel#ClockActive {{
+    QWidget#ClockActive {{
         background-color: {c["bg_panel_alt"]};
         border: 1px solid {c["gold"]};
         border-radius: 10px;
-        color: {c["text_main"]};
-        font-size: 24px;
-        font-weight: 800;
-        padding: 14px 18px;
     }}
-    QLabel#ClockInactive {{
+    QWidget#ClockInactive {{
         background-color: #120E0A;
         border: 1px solid {c["border"]};
         border-radius: 10px;
+    }}
+    QLabel#ClockName {{
+        color: {c["text_main"]};
+        font-size: 18px;
+        font-weight: 800;
+    }}
+    QLabel#ClockValue {{
+        color: {c["text_main"]};
+        font-family: "Consolas", "Cascadia Mono", monospace;
+        font-size: 25px;
+        font-weight: 800;
+    }}
+    QWidget#ClockInactive QLabel#ClockName,
+    QWidget#ClockInactive QLabel#ClockValue {{
         color: {c["text_muted"]};
-        font-size: 22px;
-        font-weight: 700;
-        padding: 14px 18px;
     }}
     QPushButton {{
         background-color: {c["bg_panel_alt"]};
@@ -114,6 +121,7 @@ def app_stylesheet() -> str:
         padding: 14px 22px;
         font-size: 17px;
         font-weight: 600;
+        min-height: 48px;
     }}
     QPushButton:hover {{
         background-color: #2A1E15;
@@ -133,10 +141,14 @@ def app_stylesheet() -> str:
         background-color: {c["panel_brown"]};
         border: 1px solid {c["gold"]};
     }}
-    QPushButton#MenuButton {{
-        min-height: 64px;
+    QPushButton#MenuButton, QPushButton#PrimaryMenuButton {{
+        min-height: 62px;
         font-size: 20px;
         border-radius: 14px;
+    }}
+    QPushButton#PrimaryMenuButton {{
+        background-color: {c["panel_brown"]};
+        border: 1px solid {c["gold"]};
     }}
     QPushButton#DangerButton:hover {{
         border-color: {c["danger"]};
