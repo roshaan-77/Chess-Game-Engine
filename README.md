@@ -1,161 +1,70 @@
-# ♟️ OOP Chess Game
+# Grandmaster Desk
 
-<div align="center">
+Grandmaster Desk is a full Python rebuild of the original C++ OOP chess project. The old project demonstrated classes, inheritance, board state, movement counters, and console rendering in one large source file. This version separates the chess engine, controller layer, UI, assets, configuration, logging, and tests into a maintainable desktop application.
 
-### A console-based chess game developed in C++ using Object-Oriented Programming principles with complete chess functionality, match statistics, and exception handling.
+## Features
 
-![C++](https://img.shields.io/badge/C++-Object%20Oriented-blue?style=for-the-badge&logo=cplusplus)
-![OOP](https://img.shields.io/badge/OOP-Concepts-success?style=for-the-badge)
-![Status](https://img.shields.io/badge/Status-Completed-success?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey?style=for-the-badge)
+- Local two-player chess on the same machine
+- PyQt6 desktop interface with main menu, game screen, pause dialog, credits, settings, captured pieces, move history, and end-game dialog
+- Click-to-move and drag-and-drop board interaction
+- Legal move indicators, selected piece highlighting, last move highlighting, and check highlighting
+- Rule-complete standard chess via `python-chess`: legal moves, turn enforcement, pins, king safety, castling, en passant, promotion, check, checkmate, stalemate, threefold repetition claim, fifty-move rule, and insufficient material
+- Autosave and resume through a JSON game snapshot
+- Logging to the user profile for runtime diagnostics
+- Extensible architecture for AI, networking, clocks, PGN/FEN import/export, profiles, themes, and replay
 
-</div>
-
----
-
-# 📌 Overview
-
-This project is a console-based Chess Game developed using C++ and Object-Oriented Programming (OOP) concepts.
-
-The main goal of the project was to create a user-friendly and visually appealing chess game that supports both beginner and experienced players while demonstrating core OOP principles such as inheritance, polymorphism, operator overloading, exception handling, and file handling.
-
-The game includes complete chess functionality, match statistics generation, move validation, advanced chess mechanics, and a structured codebase following modular OOP design principles.
-
----
-
-# ✨ Features
-
-- ♟️ Complete chess gameplay system
-- 🧠 Move validation and legal move checking
-- 📊 Match statistics generation
-- 💾 Save match data using file handling
-- ⚠️ Exception handling for runtime errors
-- 🎮 User-friendly console interface
-- 🔄 Advanced chess move support
-- 🏗️ Modular OOP-based architecture
-- 📂 Organized class-based implementation
-
----
-
-# 🛠️ OOP Concepts Implemented
-
-| Concept | Usage |
-|----------|-------|
-| Classes | Game structure and piece management |
-| Inheritance | Chess piece hierarchy |
-| Polymorphism | Dynamic move behaviors |
-| Friend Functions | Access and utility operations |
-| Operator Overloading | Simplified game operations |
-| Exception Handling | Runtime error management |
-| File Handling | Match statistics and game records |
-
----
-
-# 🏗️ Project Structure
+## Project Structure
 
 ```text
-OOP_Chess_Game/
-│
-├── src/
-│   └── main.cpp
-│
-├── docs/
-│   ├── proposal.pdf
-│   └── report.docx
-│
-├── README.md
-├── .gitignore
-└── LICENSE
+chess_app/
+  chess_app/
+    assets/
+      pieces/
+      sounds/
+      fonts/
+      icons/
+    config/
+    controllers/
+    engine/
+    models/
+    ui/
+    utils/
+  tests/
+  main.py
+  requirements.txt
+  README.md
 ```
 
----
-
-# ⚙️ Gameplay Features
-
-The project supports:
-
-- Standard chess board setup
-- Piece movement validation
-- Turn-based gameplay
-- Match progress tracking
-- Match statistics file generation
-- Error detection during invalid operations
-- Beginner-friendly interaction flow
-
----
-
-# 🧩 Technical Challenges
-
-During development, several challenges were encountered, particularly in:
-
-- File handling integration
-- Move validation logic
-- Managing piece interactions
-- Runtime error handling
-- Revamping and restructuring code architecture
-
-The filing system was later redesigned and integrated directly into the main game logic to improve reliability and maintainability.
-
----
-
-# 🚀 Installation
+## Setup
 
 ```bash
-git clone https://github.com/your-username/OOP_Chess_Game.git
-
-cd OOP_Chess_Game
+cd chess_app
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python main.py
 ```
 
-Compile the project:
+On macOS/Linux, activate with `source .venv/bin/activate`.
+
+## Tests
 
 ```bash
-g++ main.cpp -o chess_game
+python -m pytest
 ```
 
-Run the executable:
+The test suite covers illegal self-check prevention, castling, en passant, promotion, checkmate, stalemate, insufficient material, and fifty-move draw handling.
 
-```bash
-./chess_game
-```
+## Architecture
 
----
+- `engine`: Owns board state, legal move validation, draw/checkmate detection, history, statistics, and serialization.
+- `controllers`: Converts UI requests into safe engine commands and emits state changes.
+- `ui`: Contains PyQt6 screens, board rendering, menus, HUD panels, dialogs, effects, and asset lookups.
+- `models`: Stores settings and future domain models.
+- `utils`: Logging and cross-cutting helpers.
+- `assets`: SVG pieces and sound/font/icon locations.
 
-# ▶️ Usage
+## Future Extensions
 
-- Start the game
-- Enter moves through console input
-- Play turn-by-turn chess
-- View generated match statistics after the game
-
----
-
-# 📂 Match Statistics
-
-The game generates a match statistics file after gameplay which stores:
-
-- Match progress
-- Player moves
-- Game outcomes
-- Session details
-
----
-
-# 👨‍💻 Contributors
-
-- Muhammad Roshaan
-- Moazzam Junaid
-- Ibrahim Kazmi
-
----
-
-# 📜 License
-
-This project is intended for educational and academic purposes.
-
----
-
-<div align="center">
-
-### ⭐ If you found this project interesting, consider giving it a star!
-
-</div>
+The controller and engine API are intentionally stable so future modules can add AI opponents, multiplayer networking, chess clocks, PGN/FEN import and export, replay browsing, player profiles, and downloadable themes without rewriting the UI or rules layer.
