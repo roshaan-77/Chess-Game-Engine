@@ -1,0 +1,6 @@
+{
+  "application": "Grandmaster Desk",
+  "version": "1.0.0",
+  "autosave": true,
+  "future_modules": ["ai", "networking", "pgn", "replay", "profiles", "clocks"]
+}

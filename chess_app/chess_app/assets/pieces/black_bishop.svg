@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-opacity=".45"/></filter></defs>
+  <g filter="url(#s)" fill="#23272f" stroke="#f0dca9" stroke-width="3" stroke-linejoin="round">
+    <circle cx="50" cy="17" r="8"/>
+    <path d="M50 26c18 14 19 31 6 43H44c-13-12-12-29 6-43z"/>
+    <path d="M56 36L43 54"/>
+    <path d="M30 70h40l6 12H24z"/>
+    <path d="M20 83h60v8H20z"/>
+  </g>
+</svg>
