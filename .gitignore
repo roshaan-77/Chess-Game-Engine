@@ -7,7 +7,7 @@
 *.o
 *.obj
 
-# Debug files
+# Debug and logs
 *.log
 
 # Visual Studio files
@@ -31,6 +31,7 @@ Makefile
 # Temporary files
 *.tmp
 *.temp
+*.bak
 
 # OS files
 .DS_Store
@@ -40,5 +41,10 @@ Thumbs.db
 build/
 dist/
 
-# Backup files
-*.bak   
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.pip-cache/
+chess_app/.pip-cache/
