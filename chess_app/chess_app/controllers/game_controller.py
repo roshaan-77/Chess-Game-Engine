@@ -38,6 +38,9 @@ class GameController(QObject):
     def save_game(self) -> None:
         self.engine.save(self.save_path)
 
+    def has_saved_game(self) -> bool:
+        return self.save_path.exists()
+
     def square_name(self, square: int) -> str:
         return chess.square_name(square)
 

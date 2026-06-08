@@ -9,6 +9,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QInputDialog, QWidget
 
 from chess_app.controllers.game_controller import GameController
+from chess_app.models.settings import AppSettings
 from chess_app.ui.assets import AssetManager
 from chess_app.ui import theme
 
@@ -27,6 +28,7 @@ class ChessBoardWidget(QWidget):
         self.drag_square: int | None = None
         self.drag_position: QPoint | None = None
         self.last_move: tuple[int, int] | None = None
+        self.settings = AppSettings()
         self.setMouseTracking(True)
         self.setMinimumSize(420, 420)
 
@@ -37,15 +39,21 @@ class ChessBoardWidget(QWidget):
         self.last_move = (from_square, to_square)
         self.update()
 
+    def apply_settings(self, settings: AppSettings) -> None:
+        self.settings = settings
+        self.update()
+
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         board_rect = self._board_rect()
         cell = board_rect.width() / 8
+        self._paint_frame(painter, board_rect)
         self._paint_squares(painter, board_rect, cell)
         self._paint_highlights(painter, board_rect, cell)
-        self._paint_coordinates(painter, board_rect, cell)
+        if self.settings.show_coordinates:
+            self._paint_coordinates(painter, board_rect, cell)
         self._paint_pieces(painter, board_rect, cell)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
@@ -97,10 +105,11 @@ class ChessBoardWidget(QWidget):
         self.update()
 
     def _paint_squares(self, painter: QPainter, board_rect: QRect, cell: float) -> None:
+        light, dark = theme.BOARD_THEMES.get(self.settings.board_theme, theme.BOARD_THEMES["Classic Wood"])
         for rank in range(8):
             for file in range(8):
                 is_light = (rank + file) % 2 == 0
-                color = QColor(theme.BOARD_LIGHT if is_light else theme.BOARD_DARK)
+                color = QColor(light if is_light else dark)
                 rect = QRect(
                     int(board_rect.left() + file * cell),
                     int(board_rect.top() + (7 - rank) * cell),
@@ -110,29 +119,29 @@ class ChessBoardWidget(QWidget):
                 painter.fillRect(rect, color)
 
     def _paint_highlights(self, painter: QPainter, board_rect: QRect, cell: float) -> None:
-        if self.last_move:
+        if self.last_move and self.settings.highlight_last_move:
             for square in self.last_move:
-                painter.fillRect(self._rect_for_square(square, board_rect, cell), QColor(47, 128, 237, 70))
+                painter.fillRect(self._rect_for_square(square, board_rect, cell), QColor(200, 155, 60, 78))
         if self.selected_square is not None:
-            painter.fillRect(self._rect_for_square(self.selected_square, board_rect, cell), QColor(255, 232, 115, 120))
-        for square in self.legal_targets:
+            painter.fillRect(self._rect_for_square(self.selected_square, board_rect, cell), QColor(245, 230, 200, 96))
+        for square in self.legal_targets if self.settings.show_legal_moves else []:
             rect = self._rect_for_square(square, board_rect, cell)
             piece = self.controller.engine.piece_at(square)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.LEGAL if piece is None else theme.CHECK))
+            painter.setBrush(QColor(111, 163, 111, 170))
             center = rect.center()
             radius = max(7, int(cell * (0.11 if piece is None else 0.38)))
             if piece is None:
                 painter.drawEllipse(center, radius, radius)
             else:
-                pen = QPen(QColor(theme.CHECK), max(4, int(cell * 0.05)))
+                pen = QPen(QColor(theme.COLORS["danger"]), max(4, int(cell * 0.05)))
                 painter.setPen(pen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(center, radius, radius)
         if self.controller.engine.board.is_check():
             king_square = self.controller.engine.board.king(self.controller.engine.board.turn)
             if king_square is not None:
-                painter.fillRect(self._rect_for_square(king_square, board_rect, cell), QColor(217, 72, 65, 120))
+                painter.fillRect(self._rect_for_square(king_square, board_rect, cell), QColor(184, 92, 74, 130))
 
     def _paint_coordinates(self, painter: QPainter, board_rect: QRect, cell: float) -> None:
         painter.setPen(QColor(34, 28, 21, 180))
@@ -144,6 +153,12 @@ class ChessBoardWidget(QWidget):
             painter.drawText(int(board_rect.left() + file * cell + 6), int(board_rect.bottom() - 8), chess.FILE_NAMES[file])
         for rank in range(8):
             painter.drawText(int(board_rect.left() + 6), int(board_rect.top() + (7 - rank) * cell + 18), str(rank + 1))
+
+    def _paint_frame(self, painter: QPainter, board_rect: QRect) -> None:
+        frame = board_rect.adjusted(-12, -12, 12, 12)
+        painter.fillRect(frame, QColor(theme.COLORS["bg_panel_alt"]))
+        painter.setPen(QPen(QColor(theme.COLORS["gold"]), 2))
+        painter.drawRoundedRect(frame, 10, 10)
 
     def _paint_pieces(self, painter: QPainter, board_rect: QRect, cell: float) -> None:
         for square, piece in self.controller.engine.board.piece_map().items():

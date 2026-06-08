@@ -1,17 +1,14 @@
-"""Main window, menus, HUD panels, and dialogs."""
+"""Main application shell for Grandmaster Desk."""
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QSettings, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import (
-    QDialog,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QMainWindow,
-    QMessageBox,
-    QPushButton,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -21,189 +18,317 @@ from chess_app.controllers.game_controller import GameController
 from chess_app.models.settings import AppSettings
 from chess_app.ui.assets import AssetManager
 from chess_app.ui.board_widget import ChessBoardWidget
-from chess_app.ui.theme import APP_STYLESHEET, MUTED
+from chess_app.ui.clock import ChessClock
+from chess_app.ui.main_menu import MainMenu
+from chess_app.ui.move_history import CapturedPiecesWidget, MoveHistoryWidget
+from chess_app.ui.pause_overlay import PauseOverlay
+from chess_app.ui.settings_dialog import SettingsDialog
+from chess_app.ui.styled_widgets import PanelCard, StyledButton, muted_label
+from chess_app.ui.themed_dialog import ask_themed, inform_themed, ThemedDialog
+from chess_app.ui.theme import APP_STYLESHEET
 
 
 class MainWindow(QMainWindow):
-    """Top-level application shell."""
+    """Top-level application window with premium menu and game screens."""
 
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Grandmaster Desk")
-        self.resize(1180, 820)
+        self.setMinimumSize(1260, 860)
+        self.resize(1540, 960)
         self.controller = GameController()
         self.assets = AssetManager()
-        self.settings = AppSettings()
+        self.settings = AppSettings.load()
+        self.clock = ChessClock()
+        self.session_store = QSettings("GrandmasterDesk", "GrandmasterDeskSession")
+
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
         self.setStyleSheet(APP_STYLESHEET)
-        self.menu_screen = self._build_menu()
-        self.game_screen = self._build_game()
+
+        self.menu_screen = MainMenu()
+        self.game_screen = self._build_game_screen()
+        self.pause_overlay = PauseOverlay(self.game_screen)
         self.stack.addWidget(self.menu_screen)
         self.stack.addWidget(self.game_screen)
+
         self._connect_signals()
+        self._apply_settings(reset_clock=True)
+        self._refresh_menu_state()
 
     def _connect_signals(self) -> None:
+        self.menu_screen.continue_button.clicked.connect(self._continue_game)
+        self.menu_screen.new_button.clicked.connect(self._new_game)
+        self.menu_screen.settings_button.clicked.connect(self._settings_dialog)
+        self.menu_screen.exit_button.clicked.connect(self.close)
+
+        self.board.move_requested.connect(self.controller.try_move)
         self.controller.state_changed.connect(self.refresh_hud)
         self.controller.illegal_move.connect(self._show_status)
         self.controller.move_committed.connect(self._on_move_committed)
         self.controller.game_finished.connect(self._show_end_game)
-        self.board.move_requested.connect(self.controller.try_move)
 
-    def _build_menu(self) -> QWidget:
-        root = QWidget()
-        layout = QVBoxLayout(root)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.setSpacing(14)
-        title = QLabel("Grandmaster Desk")
-        title.setObjectName("Title")
-        subtitle = QLabel("Local two-player chess with complete standard rules")
-        subtitle.setObjectName("Subtitle")
-        subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(subtitle, alignment=Qt.AlignmentFlag.AlignCenter)
-        for text, handler in [
-            ("Play Game", self._play_game),
-            ("Resume Game", self._resume_game),
-            ("New Game", self._new_game),
-            ("Settings", self._settings_dialog),
-            ("Credits", self._credits_dialog),
-            ("Exit", self.close),
-        ]:
-            button = QPushButton(text)
-            button.setFixedWidth(260)
-            button.clicked.connect(handler)
-            layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignCenter)
-        return root
+        self.clock.tick.connect(self._refresh_clocks)
+        self.clock.timeout.connect(self._on_timeout)
+        self.pause_overlay.resume_button.clicked.connect(self._resume_from_pause)
+        self.pause_overlay.restart_button.clicked.connect(self._confirm_restart)
+        self.pause_overlay.menu_button.clicked.connect(self._main_menu)
+        self.pause_overlay.quit_button.clicked.connect(self.close)
 
-    def _build_game(self) -> QWidget:
+    def _build_game_screen(self) -> QWidget:
         root = QWidget()
+        root.setObjectName("GameScreen")
         layout = QHBoxLayout(root)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(14)
+        layout.setContentsMargins(30, 28, 30, 28)
+        layout.setSpacing(26)
+
+        board_frame = QWidget()
+        board_frame.setObjectName("BoardFrame")
+        board_layout = QVBoxLayout(board_frame)
+        board_layout.setContentsMargins(20, 20, 20, 20)
         self.board = ChessBoardWidget(self.controller, self.assets)
-        layout.addWidget(self.board, stretch=4)
+        board_layout.addWidget(self.board)
+        layout.addWidget(board_frame, stretch=5)
 
-        side = QWidget()
-        side.setFixedWidth(330)
-        side_layout = QVBoxLayout(side)
-        side_layout.setSpacing(10)
-        self.status_label = QLabel()
-        self.status_label.setObjectName("Title")
-        self.turn_label = QLabel()
-        self.turn_label.setStyleSheet(f"color: {MUTED};")
-        self.timer_label = QLabel("White clock  --:--    Black clock  --:--")
-        self.captured_label = QLabel()
-        self.history = QListWidget()
-        self.history.setAlternatingRowColors(True)
+        sidebar_scroll = QScrollArea()
+        sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setMinimumWidth(480)
+        sidebar_scroll.setMaximumWidth(540)
+        sidebar = QWidget()
+        sidebar.setObjectName("Sidebar")
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(26, 24, 26, 24)
+        side_layout.setSpacing(18)
 
+        self.status_label = QLabel("White to move")
+        self.status_label.setObjectName("TurnLabel")
+        self.turn_detail = muted_label("Local two-player match")
         side_layout.addWidget(self.status_label)
-        side_layout.addWidget(self.turn_label)
-        side_layout.addWidget(self.timer_label)
-        side_layout.addWidget(QLabel("Move History"))
-        side_layout.addWidget(self.history, stretch=1)
-        side_layout.addWidget(QLabel("Captured Pieces"))
-        side_layout.addWidget(self.captured_label)
-        for text, handler in [
-            ("Pause", self._pause_dialog),
-            ("Undo Move", self.controller.undo),
-            ("Restart", self._new_game),
-            ("Main Menu", lambda: self.stack.setCurrentWidget(self.menu_screen)),
-        ]:
-            button = QPushButton(text)
-            button.clicked.connect(handler)
-            side_layout.addWidget(button)
-        layout.addWidget(side)
-        self.refresh_hud()
-        return root
+        side_layout.addWidget(self.turn_detail)
 
-    def _play_game(self) -> None:
-        self.stack.setCurrentWidget(self.game_screen)
-        self.refresh_hud()
+        clock_card = PanelCard("Player Clocks")
+        self.white_clock = QLabel()
+        self.black_clock = QLabel()
+        for clock in (self.white_clock, self.black_clock):
+            clock.setMinimumHeight(58)
+            clock.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        clock_card.layout.addWidget(self.white_clock)
+        clock_card.layout.addWidget(self.black_clock)
+        side_layout.addWidget(clock_card)
+
+        history_card = PanelCard("Move History")
+        self.history = MoveHistoryWidget()
+        history_card.layout.addWidget(self.history, stretch=1)
+        side_layout.addWidget(history_card, stretch=2)
+
+        capture_card = PanelCard("Captured Pieces")
+        self.captured = CapturedPiecesWidget()
+        self.captured.setMinimumHeight(92)
+        capture_card.layout.addWidget(self.captured)
+        side_layout.addWidget(capture_card)
+
+        controls = PanelCard("Game Controls")
+        self.undo_button = StyledButton("Undo Move")
+        pause_button = StyledButton("Pause")
+        restart_button = StyledButton("Restart")
+        menu_button = StyledButton("Main Menu")
+        self.undo_button.clicked.connect(self._undo)
+        pause_button.clicked.connect(self._pause)
+        restart_button.clicked.connect(self._confirm_restart)
+        menu_button.clicked.connect(self._main_menu)
+        for button in (self.undo_button, pause_button, restart_button, menu_button):
+            button.setMinimumHeight(54)
+            controls.layout.addWidget(button)
+        side_layout.addWidget(controls)
+
+        sidebar_scroll.setWidget(sidebar)
+        layout.addWidget(sidebar_scroll)
+        return root
 
     def _new_game(self) -> None:
         self.controller.new_game()
+        self.board.last_move = None
+        self.clock.configure(self.settings.timer_minutes)
+        self.clock.resume()
         self.stack.setCurrentWidget(self.game_screen)
+        self._refresh_menu_state()
+        self.refresh_hud()
 
-    def _resume_game(self) -> None:
-        if not self.controller.resume_game():
-            self._show_status("No saved game found.")
+    def _continue_game(self) -> None:
+        if not self.controller.has_saved_game() and not self.controller.engine.board.move_stack:
+            should_start = ask_themed(
+                self,
+                "No Saved Game",
+                "No previous game found. Start a new game to begin your first match.",
+                "New Game",
+                "Close",
+            )
+            if should_start:
+                self._new_game()
+            self._refresh_menu_state()
+            return
+        loaded = self.controller.resume_game()
+        if not loaded and not self.controller.engine.board.move_stack:
+            self._show_status("No previous game found. Start a new game to begin your first match.")
+            return
+        self._restore_clock_state()
+        self.clock.resume()
         self.stack.setCurrentWidget(self.game_screen)
+        self.refresh_hud()
+
+    def _main_menu(self) -> None:
+        self.clock.pause()
+        self.pause_overlay.hide()
+        self.stack.setCurrentWidget(self.menu_screen)
+        self._refresh_menu_state()
+
+    def _undo(self) -> None:
+        if not self.settings.undo_enabled:
+            self._show_status("Undo is disabled in Settings.")
+            return
+        self.controller.undo()
+        self.board.last_move = None
+        self.clock.set_active(self.controller.engine.turn_name)
+        self._save_clock_state()
 
     def refresh_hud(self) -> None:
         engine = self.controller.engine
         self.status_label.setText(engine.status_text())
-        self.turn_label.setText(f"Turn: {engine.turn_name}")
-        self.history.clear()
-        for index, san in enumerate(engine.san_history, start=1):
-            prefix = f"{(index + 1) // 2}." if index % 2 == 1 else "   "
-            self.history.addItem(f"{prefix} {san}")
-        captured = engine.captured_pieces()
-        self.captured_label.setText(
-            f"White captured: {' '.join(captured['black']) or 'None'}\n"
-            f"Black captured: {' '.join(captured['white']) or 'None'}"
-        )
+        self.turn_detail.setText(f"Turn: {engine.turn_name}")
+        self.history.set_moves(engine.san_history)
+        self.captured.set_captures(engine.captured_pieces())
+        self.undo_button.setEnabled(self.settings.undo_enabled)
         self.board.update()
+        self._refresh_clocks()
+        self._refresh_menu_state()
 
     def _on_move_committed(self, result) -> None:
         self.board.set_last_move(result.from_square, result.to_square)
-        self.assets.play("capture" if result.captured_symbol else "move", self.settings.sound_enabled)
+        if result.captured_symbol:
+            self.assets.play("capture", self.settings.capture_sounds)
+        else:
+            self.assets.play("move", self.settings.move_sounds)
+        self.clock.set_active(self.controller.engine.turn_name)
+        self._save_clock_state()
 
-    def _pause_dialog(self) -> None:
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Paused")
-        layout = QVBoxLayout(dialog)
-        for text, handler in [
-            ("Resume", dialog.accept),
-            ("Restart", lambda: (dialog.accept(), self._new_game())),
-            ("Main Menu", lambda: (dialog.accept(), self.stack.setCurrentWidget(self.menu_screen))),
-            ("Quit", self.close),
-        ]:
-            button = QPushButton(text)
-            button.clicked.connect(handler)
-            layout.addWidget(button)
-        dialog.exec()
+    def _refresh_clocks(self) -> None:
+        active = self.clock.active_player
+        self.white_clock.setText(f"White        {self.clock.formatted('White')}")
+        self.black_clock.setText(f"Black        {self.clock.formatted('Black')}")
+        self.white_clock.setObjectName("ClockActive" if active == "White" else "ClockInactive")
+        self.black_clock.setObjectName("ClockActive" if active == "Black" else "ClockInactive")
+        self.white_clock.style().unpolish(self.white_clock)
+        self.white_clock.style().polish(self.white_clock)
+        self.black_clock.style().unpolish(self.black_clock)
+        self.black_clock.style().polish(self.black_clock)
+
+    def _pause(self) -> None:
+        self.clock.pause()
+        self.pause_overlay.setGeometry(self.game_screen.rect())
+        self.pause_overlay.show()
+        self.pause_overlay.raise_()
+
+    def _resume_from_pause(self) -> None:
+        self.pause_overlay.hide()
+        self.clock.resume()
+
+    def _confirm_restart(self) -> None:
+        self.clock.pause()
+        confirmed = ask_themed(self, "Restart Game", "Start a new game and reset the current position?", "Restart", "Cancel")
+        if confirmed:
+            self.pause_overlay.hide()
+            self._new_game()
+        elif not self.pause_overlay.isVisible():
+            self.clock.resume()
 
     def _settings_dialog(self) -> None:
-        QMessageBox.information(
-            self,
-            "Settings",
-            "Sound, board coordinates, fullscreen mode, and themes are wired through the settings model for future expansion.",
-        )
+        self.clock.pause()
+        dialog = SettingsDialog(self.settings, self)
+        if dialog.exec():
+            timer_changed = dialog.result_settings.timer_minutes != self.settings.timer_minutes
+            self.settings = dialog.result_settings
+            self._apply_settings(reset_clock=timer_changed and self.stack.currentWidget() == self.game_screen)
+            self.refresh_hud()
+        elif self.stack.currentWidget() == self.game_screen:
+            self.clock.resume()
 
-    def _credits_dialog(self) -> None:
-        QMessageBox.information(
-            self,
-            "Credits",
-            "Grandmaster Desk\nPython/PyQt6 rebuild of the original OOP chess project.\nRules powered by python-chess.",
-        )
+    def _apply_settings(self, reset_clock: bool = False) -> None:
+        self.board.apply_settings(self.settings)
+        self.undo_button.setEnabled(self.settings.undo_enabled)
+        if reset_clock:
+            self.clock.configure(self.settings.timer_minutes)
+        if self.stack.currentWidget() == self.game_screen:
+            self.clock.resume()
+
+    def _on_timeout(self, player: str) -> None:
+        winner = "Black" if player == "White" else "White"
+        self._show_end_game(f"{winner} wins", f"{player} ran out of time")
 
     def _show_status(self, message: str) -> None:
-        QMessageBox.information(self, "Grandmaster Desk", message)
+        inform_themed(self, "Grandmaster Desk", message)
 
     def _show_end_game(self, result: str, reason: str) -> None:
-        stats = self.controller.engine.statistics()
-        replay = QMessageBox.question(
-            self,
-            "Game Over",
-            f"{reason}\nResult: {result}\nMoves: {stats['full_moves']}\n\nStart a new game?",
-        )
-        if replay == QMessageBox.StandardButton.Yes:
+        self.clock.stop()
+        dialog = ThemedDialog("Game Over", f"{reason}\n\nResult: {result}", "New Game", "Main Menu", self)
+        accepted = dialog.exec()
+        if accepted == ThemedDialog.DialogCode.Accepted:
             self._new_game()
+        else:
+            self._main_menu()
 
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt API
+    def _refresh_menu_state(self) -> None:
+        has_active = bool(self.controller.engine.board.move_stack)
+        has_saved = self.controller.has_saved_game()
+        self.menu_screen.continue_button.setEnabled(has_active or has_saved)
+        self.menu_screen.continue_button.setToolTip("" if has_active or has_saved else "No saved game available.")
+
+    def _save_clock_state(self) -> None:
+        self.session_store.setValue("clock/enabled", self.clock.enabled)
+        self.session_store.setValue("clock/white", self.clock.remaining["White"])
+        self.session_store.setValue("clock/black", self.clock.remaining["Black"])
+        self.session_store.setValue("clock/active", self.clock.active_player)
+        self.session_store.setValue("clock/minutes", self.settings.timer_minutes)
+
+    def _restore_clock_state(self) -> None:
+        saved_minutes = int(self.session_store.value("clock/minutes", self.settings.timer_minutes))
+        if saved_minutes != self.settings.timer_minutes:
+            self.clock.configure(self.settings.timer_minutes)
+            return
+        self.clock.configure(self.settings.timer_minutes)
+        if self.clock.enabled:
+            self.clock.remaining["White"] = int(self.session_store.value("clock/white", self.clock.initial_seconds))
+            self.clock.remaining["Black"] = int(self.session_store.value("clock/black", self.clock.initial_seconds))
+            self.clock.active_player = str(self.session_store.value("clock/active", self.controller.engine.turn_name))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if hasattr(self, "pause_overlay"):
+            self.pause_overlay.setGeometry(self.game_screen.rect())
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        if bool(self.controller.engine.board.move_stack):
+            confirmed = ask_themed(self, "Quit Grandmaster Desk", "Your current game is saved. Quit the application?", "Quit", "Cancel")
+            if not confirmed:
+                event.ignore()
+                if self.stack.currentWidget() == self.game_screen and not self.pause_overlay.isVisible():
+                    self.clock.resume()
+                return
+        self._save_clock_state()
+        event.accept()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         key = event.key()
         modifiers = event.modifiers()
         if key == Qt.Key.Key_F11:
             self.showNormal() if self.isFullScreen() else self.showFullScreen()
             return
         if key == Qt.Key.Key_Escape and self.stack.currentWidget() == self.game_screen:
-            self._pause_dialog()
+            self._pause()
             return
         if modifiers == Qt.KeyboardModifier.ControlModifier and key == Qt.Key.Key_N:
             self._new_game()
             return
         if modifiers == Qt.KeyboardModifier.ControlModifier and key == Qt.Key.Key_Z:
-            self.controller.undo()
+            self._undo()
             return
         super().keyPressEvent(event)
